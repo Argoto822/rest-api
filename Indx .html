@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <link rel="stylesheet" href="style.css">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employee Database API</title>
+</head> 
+<body>
+    <h1>Employee Database API</h1>
+    <p>Демонстрация двух эндпоинтов Flask-бэкенда.<br>
+       JS делает fetch() -> Flask обращается к SQLite -> данные отображаются здесь.</p>
+
+    <hr>
+
+    <h2>GET /api/employees</h2>
+    <p>Нажмите кнопку - JS выполнит fetch('/api/employees'), бэкенд сделает SELECT и вернёт JSON.</p>
+    <button onclick="loadEmployees()">Загрузить сотрудников</button>
+    <div id="log1"></div>
+    <div id="result1"></div>
+
+    <hr>
+
+    <h2>GET /api/employees/search?name=...</h2>
+    <p>Введите имя -> JS сделает fetch('/api/employees/search?name=Alice'), бэкенд ищет по LIKE '%name%'.</p>
+    <input type="text" id="search-input" placeholder="Введите имя сотрудника...">
+    <button onclick="searchEmployee()">Найти</button>
+    <div id="log2"></div>
+    <div id="result2"></div>
+
+    <hr>
+
+    <footer>
+        <div>Flask 5000 -> SQLite -> JSON -> fetch() -> DOM</div>
+    </footer>
+
+    <script>
+        const API_BASE = 'http://127.0.0.1:5000';
+
+        function formatTimestamp() {
+            return new Date().toLocaleTimeString('ru-RU', { hour12: false });
+        }
+
+        function buildTable(employees) {
+            if (!employees || employees.length === 0) {
+                return '<p>Нет данных</p>';
+            }
+            
+            let html = '<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse;">';
+            html += '<thead>';
+            html += '<tr>';
+            html += '<th>Имя</th>';
+            html += '<th>Должность</th>';
+            html += '<th>Зарплата</th>';
+            html += '<th>Год</th>';
+            html += '</tr>';
+            html += '</thead>';
+            html += '<tbody>';
+            
+            employees.forEach((emp) => {
+                html += '<tr>';
+                html += `<td>${emp.EmployeeName || emp.name || '-'}</td>`;
+                html += `<td>${emp.JobTitle || emp.job_title || '-'}</td>`;
+                const salary = emp.TotalPay || emp.total_pay || 0;
+                html += `<td>$${salary.toLocaleString()}</td>`;
+                html += `<td>${emp.Year || emp.year || '-'}</td>`;
+                html += '</tr>';
+            });
+            
+            html += '</tbody>';
+            html += '</table>';
+            return html;
+        }
+
+        async function loadEmployees() {
+            const logDiv = document.getElementById('log1');
+            const startTime = Date.now();
+            
+            logDiv.innerHTML = `[${formatTimestamp()}] Выполняется GET ${API_BASE}/api/employees ...`;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/employees`);
+                const elapsed = Date.now() - startTime;
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                const count = data.count || (data.employees ? data.employees.length : 0);
+                logDiv.innerHTML = `[${formatTimestamp()}] GET /api/employees -> статус ${response.status} (${elapsed}ms) | найдено: ${count} записей`;
+                
+                const employees = data.employees || (Array.isArray(data) ? data : []);
+                const table = buildTable(employees);
+                document.getElementById('result1').innerHTML = table;
+                
+            } catch (error) {
+                logDiv.innerHTML = `[${formatTimestamp()}] Ошибка: ${error.message}<br><span style="color: #8b5c7c;">Убедитесь, что сервер запущен на порту 5000</span>`;
+                document.getElementById('result1').innerHTML = '<p style="color: red;">Не удалось загрузить данные</p>';
+            }
+        }
+
+        async function searchEmployee() {
+            const input = document.getElementById('search-input');
+            const query = input.value.trim();
+            
+            const logDiv = document.getElementById('log2');
+            
+            if (!query) {
+                logDiv.innerHTML = `[${formatTimestamp()}] Введите имя для поиска`;
+                document.getElementById('result2').innerHTML = '<p>Введите поисковый запрос</p>';
+                return;
+            }
+            
+            const startTime = Date.now();
+            logDiv.innerHTML = `[${formatTimestamp()}] Выполняется GET ${API_BASE}/api/employees/search?name=${encodeURIComponent(query)} ...`;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/employees/search?name=${encodeURIComponent(query)}`);
+                const elapsed = Date.now() - startTime;
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                logDiv.innerHTML = `[${formatTimestamp()}] GET /api/employees/search?name=${query} -> статус ${response.status} (${elapsed}ms) | найдено: ${data.count || 0} записей`;
+                
+                const employees = data.employees || [];
+                
+                if (employees.length === 0) {
+                    document.getElementById('result2').innerHTML = `<p>По запросу "${query}" ничего не найдено</p>`;
+                } else {
+                    const table = buildTable(employees);
+                    document.getElementById('result2').innerHTML = table;
+                }
+                
+            } catch (error) {
+                logDiv.innerHTML = `[${formatTimestamp()}] Ошибка: ${error.message}<br><span style="color: #8b5c7c;">Проверьте соединение с сервером (http://127.0.0.1:5000)</span>`;
+                document.getElementById('result2').innerHTML = '<p style="color: red;">Ошибка поиска</p>';
+            }
+        }
+
+        document.getElementById('search-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                searchEmployee();
+            }
+        });
+    </script>
+</body>
+</html>
